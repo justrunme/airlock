@@ -44,6 +44,58 @@ Archival earlier cut: https://youtu.be/yrYa1MisCYI
 
 *Same receipt after Tamper one character: the hash check fails and the page names the field that changed.*
 
+## Try it in 60 seconds
+
+No clone, no Docker, no API key: install the package from PyPI and check a signed sample receipt offline. The sample is the Evidence Bundle fixture from this repo (a `replay_compromised` run with scripted proposals, signed with a fixture key).
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install justrunme-airlock
+
+B=https://raw.githubusercontent.com/justrunme/airlock/main/tests/fixtures/evidence_bundle
+curl -fsSLO $B/sample-evidence-bundle.zip
+curl -fsSLO $B/auditor-trusted.pem
+unzip -q sample-evidence-bundle.zip -d bundle
+
+# 1. Check one signed receipt
+airlock verify bundle/receipts/0001_*.json --pubkey auditor-trusted.pem
+
+# 2. Change one field and check again
+cp bundle/receipts/0001_*.json tampered.json
+sed -i 's/"verdict": *"allow"/"verdict": "deny"/' tampered.json
+airlock verify tampered.json --pubkey auditor-trusted.pem; echo "exit=$?"
+
+# 3. Check the whole bundle (receipts, chain and recount)
+airlock verify-bundle sample-evidence-bundle.zip --pubkey auditor-trusted.pem
+```
+
+What you will see (real output, step 1):
+
+```text
+✓ Receipt 0001_cfd3557cc1813e490c6fd4f046cab9a47764f39f00af8b025c253b537c1f809a.json is valid
+  Task: replay-256a189c63af
+  Action: replay-256a189c63af-a1
+  Verdict: allow
+  Hash: cfd3557cc1813e490c6fd4f046cab9a47764f39f00af8b025c253b537c1f809a
+```
+
+Step 2 changes the verdict from `allow` to `deny`, so the stored hash no longer matches the content and the check fails (exit code 11):
+
+```text
+✗ Receipt tampered.json hash mismatch
+exit=11
+```
+
+Step 3 checks the four receipts, their hash chain and the recount of the report against the signed verdict:
+
+```text
+✓ bundle authentic; recount VERIFIED on this corpus under airlock.counts.error_warn v1 [mode=replay_compromised: scripted proposals — NOT live-model evidence]
+  Task: replay-256a189c63af
+  ...
+```
+
+On a clean run on Linux with Python 3.13, the whole sequence, including creating the venv and installing the package, took about 5 seconds.
+
 ## What it is
 
 I built Airlock because I don't want an agent's mistake to become my incident. The model only *proposes* actions. A deterministic policy engine decides whether to allow, deny, or ask for approval. Allowed code runs in a throwaway hardened container (gVisor `runsc` on the demo VM). A verifier then checks the result and the cleanup, and every decision gets an Ed25519-signed receipt that anyone can check offline, including in the browser.
