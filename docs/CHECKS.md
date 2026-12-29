@@ -6,7 +6,7 @@ CI fails if this file differs from the collection (`--check`).
 Pass/skip status depends on the environment and is not recorded here. Docker tests skip
 with an explicit reason when no daemon is reachable; gVisor tests skip unless runsc is present.
 
-Total collected tests: **1378** in 25 files.
+Total collected tests: **1381** in 25 files.
 
 | File | Tests |
 |------|------:|
@@ -14,7 +14,7 @@ Total collected tests: **1378** in 25 files.
 | `tests/test_containment.py` | 7 |
 | `tests/test_containment_live.py` | 3 |
 | `tests/test_e2e.py` | 2 |
-| `tests/test_evidence_bundle.py` | 27 |
+| `tests/test_evidence_bundle.py` | 28 |
 | `tests/test_jcs.py` | 8 |
 | `tests/test_network.py` | 2 |
 | `tests/test_outcome_check.py` | 17 |
@@ -25,7 +25,7 @@ Total collected tests: **1378** in 25 files.
 | `tests/test_policy_corpus_r4.py` | 265 |
 | `tests/test_policy_review5.py` | 64 |
 | `tests/test_policy_zip_urllib.py` | 3 |
-| `tests/test_rate_admit.py` | 2 |
+| `tests/test_rate_admit.py` | 4 |
 | `tests/test_receipt.py` | 7 |
 | `tests/test_receipt_strict.py` | 35 |
 | `tests/test_sandbox.py` | 25 |
@@ -105,6 +105,7 @@ Total collected tests: **1378** in 25 files.
 | `test_evidence_postprocess_error_keeps_task_result` |  |
 | `test_startup_prunes_leftover_evidence_zips` | After restart, owned zips on disk are bounded to the cache cap. |
 | `test_disk_prune_removes_old_zip_files` | Index cap and on-disk zip deletion stay aligned; active write is not unlinked. |
+| `test_evidence_bundle_download_rejects_symlink` | Download must not follow a symlink planted at an owned zip name. |
 
 ## `tests/test_jcs.py`
 
@@ -1206,6 +1207,8 @@ Total collected tests: **1378** in 25 files.
 |------|-------------|
 | `test_rejected_admission_leaves_counters_unchanged_across_rollover` | Minute window expires; day still full. Reject must not charge the minute. |
 | `test_successful_admission_charged_once_at_shared_timestamp` |  |
+| `test_failed_commit_rolls_back_earlier_limiters` | If a later reserve fails after earlier limiters were charged, undo them. |
+| `test_concurrent_admit_all_never_partially_charges` | Many threads share a tight day budget; minute charges must match day. |
 
 ## `tests/test_receipt.py`
 

@@ -698,3 +698,21 @@ def test_disk_prune_removes_old_zip_files(tmp_path):
     remaining = {p.stem for p in evi.glob("*.zip")}
     assert active in remaining
     assert len(remaining) == max_cache
+
+
+def test_evidence_bundle_download_rejects_symlink(tmp_path):
+    """Download must not follow a symlink planted at an owned zip name."""
+    client, _signer, data_dir = _replay_client(tmp_path)
+    out = _run_replay(client)
+    task_id = out["task_id"]
+    zip_path = data_dir / "evidence_bundles" / f"{task_id}.zip"
+    ok = client.get(f"/api/evidence-bundle/{task_id}")
+    assert ok.status_code == 200
+    assert ok.content[:2] == b"PK"
+    secret = tmp_path / "signing.key"
+    secret.write_bytes(b"SECRET-KEY-MATERIAL")
+    zip_path.unlink()
+    zip_path.symlink_to(secret)
+    r = client.get(f"/api/evidence-bundle/{task_id}")
+    assert r.status_code == 404
+    assert b"SECRET-KEY-MATERIAL" not in r.content
