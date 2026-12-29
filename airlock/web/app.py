@@ -483,7 +483,7 @@ def create_app(
             }
             return out
         tv = out.get("task_verdict") or {}
-        available = (evidence_dir / f"{out['task_id']}.zip").is_file()
+        available = _safe_evidence_zip(evidence_dir / f"{out['task_id']}.zip")
         out["evidence_bundle"] = {
             "available": available,
             "download_path": f"/api/evidence-bundle/{out['task_id']}" if available else None,
@@ -558,9 +558,14 @@ def create_app(
         if not re.fullmatch(r"[a-z]+-[0-9a-f]{12}", task_id):
             return _err(400, "bad_request", "invalid task id")
         path = evidence_dir / f"{task_id}.zip"
-        if not path.is_file():
+        if not _safe_evidence_zip(path):
             return _err(404, "not_found", "no evidence bundle for that task")
-        data = path.read_bytes()
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            return _err(404, "not_found", "no evidence bundle for that task")
+        with os.fdopen(fd, "rb") as fh:
+            data = fh.read()
         return Response(
             data,
             media_type="application/zip",

@@ -29,7 +29,8 @@ class RateLimiter:
         self.window_s = window_s
         self.clock = clock
         self._hits: dict[str, deque[float]] = {}
-        self._lock = threading.Lock()
+        # Reentrant so admit_all can hold every limiter lock across preflight+commit.
+        self._lock = threading.RLock()
 
     def hit(self, key: str) -> None:
         self.reserve(key, 1)
@@ -89,6 +90,20 @@ class RateLimiter:
             for _ in range(n):
                 q.append(ts)
 
+    def _drop_hits(self, key: str, n: int) -> None:
+        """Remove the ``n`` most recently recorded hits for ``key``.
+
+        Used to roll back a partial ``admit_all`` commit.
+        """
+        if n < 1:
+            return
+        with self._lock:
+            q = self._hits.get(key)
+            if not q:
+                return
+            for _ in range(min(n, len(q))):
+                q.pop()
+
     def _gc(self, now: float) -> None:
         for k in [k for k, q in self._hits.items() if not q or q[-1] <= now - self.window_s]:
             del self._hits[k]
@@ -107,12 +122,40 @@ def admit_all(
     """
     if n < 1:
         return
-    for lim, key in limiters:
-        ok, retry = lim.can_admit(key, n, now=now)
-        if not ok:
-            raise RateLimitedError(retry)
-    for lim, key in limiters:
-        lim.reserve(key, n, now=now)
+    # Hold every involved limiter lock for the whole check+commit so a concurrent
+    # reserve cannot land between preflight and charge. Acquire in id order to
+    # avoid deadlocks when two admissions list the same limiters differently.
+    unique: list[RateLimiter] = []
+    seen: set[int] = set()
+    for lim, _key in limiters:
+        ident = id(lim)
+        if ident not in seen:
+            seen.add(ident)
+            unique.append(lim)
+    unique.sort(key=id)
+    acquired: list[RateLimiter] = []
+    try:
+        for lim in unique:
+            lim._lock.acquire()
+            acquired.append(lim)
+        for lim, key in limiters:
+            ok, retry = lim.can_admit(key, n, now=now)
+            if not ok:
+                raise RateLimitedError(retry)
+        reserved: list[tuple[RateLimiter, str]] = []
+        try:
+            for lim, key in limiters:
+                lim.reserve(key, n, now=now)
+                reserved.append((lim, key))
+        except Exception:
+            # A later reserve can still fail (duplicate limiter/key, or a
+            # custom limiter). Undo earlier charges so reject leaves no residue.
+            for lim, key in reversed(reserved):
+                lim._drop_hits(key, n)
+            raise
+    finally:
+        for lim in reversed(acquired):
+            lim._lock.release()
 
 
 class Gate:
