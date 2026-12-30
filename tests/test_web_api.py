@@ -149,6 +149,8 @@ GITHUB_LINK = 'href="https://github.com/justrunme/airlock"'
 NAV_LINKS = (
     GITHUB_LINK,
     'href="https://justrunme.com/hackathons/#airlock"',
+    'href="https://justrunme.com/agent-security/"',
+    'href="https://doi.org/10.5281/zenodo.24075886"',
     'href="https://airlock.justrunme.com/"',
 )
 BENIGN = ("bash", "grep -c ERROR /work/input/app.log")
